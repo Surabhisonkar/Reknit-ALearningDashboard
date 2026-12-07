@@ -1,0 +1,137 @@
+{
+  "description": "Shared by the Python (pgvector) and Java (CosineSimilarity) tests. expected_order was computed with an independent pure-Python cosine distance, not by either implementation. No distance is within 0.03 of max_distance or within 0.015 of another, so float32 vs float64 rounding cannot change the order.",
+  "dim": 8,
+  "tolerance": 1e-05,
+  "max_distance": 0.35,
+  "query_id": "beea7988-2252-5759-8b06-76a4c0061e90",
+  "query": [
+    -0.0221,
+    0.1882,
+    0.2801,
+    1.0693,
+    -0.2373,
+    1.3904,
+    1.3504,
+    0.7312
+  ],
+  "candidates": [
+    {
+      "id": "276bf793-a912-58d1-909b-04cd0bd00eb7",
+      "vector": [
+        -0.0485,
+        0.1816,
+        0.413,
+        1.1603,
+        -0.1989,
+        1.5876,
+        1.2638,
+        0.6631
+      ]
+    },
+    {
+      "id": "d1c83e59-3bd3-521b-8bab-75fdde61944e",
+      "vector": [
+        -0.1639,
+        0.5499,
+        0.1724,
+        0.6287,
+        -0.371,
+        1.3383,
+        1.3095,
+        1.0414
+      ]
+    },
+    {
+      "id": "d60b4769-5e93-5749-8fbc-beaa291ade24",
+      "vector": [
+        0.2484,
+        0.8162,
+        1.5307,
+        0.9788,
+        0.283,
+        1.0623,
+        1.1399,
+        1.0572
+      ]
+    },
+    {
+      "id": "8ae64e00-8d1b-5f42-9a9e-5528a46a7cdc",
+      "vector": [
+        -0.3532,
+        -0.074,
+        1.0609,
+        0.3656,
+        0.3841,
+        1.5363,
+        2.3418,
+        0.8677
+      ]
+    },
+    {
+      "id": "b3dc7af0-0713-56a1-8fd4-679ccb8b19c1",
+      "vector": [
+        -0.0525,
+        1.4457,
+        0.47,
+        1.6382,
+        0.1778,
+        0.7562,
+        1.3999,
+        0.9766
+      ]
+    },
+    {
+      "id": "5d0a72ab-4575-5142-9107-161b009e345e",
+      "vector": [
+        -0.3316,
+        0.3823,
+        0.0232,
+        -0.3793,
+        -0.9428,
+        -0.1607,
+        1.0052,
+        1.8261
+      ]
+    },
+    {
+      "id": "8c83b759-096f-5e90-8f50-47b313943ad0",
+      "vector": [
+        1.0051,
+        0.6442,
+        -0.878,
+        -0.1246,
+        -0.3771,
+        0.8292,
+        1.2571,
+        2.7228
+      ]
+    },
+    {
+      "id": "a470baf4-0dca-5129-87f3-c10a96f7de5f",
+      "vector": [
+        0.0626,
+        -0.235,
+        -0.2915,
+        -0.8268,
+        0.3211,
+        -1.478,
+        -1.3855,
+        -0.6994
+      ]
+    }
+  ],
+  "expected_order": [
+    "276bf793-a912-58d1-909b-04cd0bd00eb7",
+    "d1c83e59-3bd3-521b-8bab-75fdde61944e",
+    "8ae64e00-8d1b-5f42-9a9e-5528a46a7cdc",
+    "b3dc7af0-0713-56a1-8fd4-679ccb8b19c1",
+    "d60b4769-5e93-5749-8fbc-beaa291ade24"
+  ],
+  "expected_distances": {
+    "276bf793-a912-58d1-909b-04cd0bd00eb7": 0.005673,
+    "d1c83e59-3bd3-521b-8bab-75fdde61944e": 0.042794,
+    "8ae64e00-8d1b-5f42-9a9e-5528a46a7cdc": 0.134443,
+    "b3dc7af0-0713-56a1-8fd4-679ccb8b19c1": 0.164744,
+    "d60b4769-5e93-5749-8fbc-beaa291ade24": 0.183913
+  }
+}

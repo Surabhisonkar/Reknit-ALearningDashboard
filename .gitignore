@@ -52,3 +52,5 @@ ld-before-*.sql
 
 # Personal photo for the About page - kept out of the repository.
 frontend/src/assets/about/surabhi.jpg
+
+retrieval-service-patches

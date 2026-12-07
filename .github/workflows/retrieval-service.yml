@@ -1,0 +1,229 @@
+name: Retrieval service
+
+# Tests the FastAPI/pgvector retrieval service against a real PostgreSQL (not mocks), audits
+# its dependencies, builds its Docker image and checks that the image really works: it starts
+# as a non-root user, reports healthy, and passes the end-to-end smoke script. On main the
+# image is then pushed to GitHub Container Registry as ghcr.io/<owner>/reknit-retrieval,
+# tagged latest and with the commit SHA. Needs no configuration or secrets.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "retrieval-service/**"
+      - ".github/workflows/retrieval-service.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "retrieval-service/**"
+      - ".github/workflows/retrieval-service.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same pull request supersedes the older run. Runs on main are never
+# cancelled, so a publish that is already under way always finishes.
+concurrency:
+  group: retrieval-service-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    working-directory: retrieval-service
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    services:
+      postgres:
+        # Keep in step with docker-compose.yml (Dependabot cannot update service images here).
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: retrieval
+          POSTGRES_PASSWORD: retrieval
+          # The suite truncates its table and refuses to run unless the name contains "test".
+          POSTGRES_DB: retrieval_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U retrieval -d retrieval_test"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=12
+
+    env:
+      DATABASE_URL: postgresql://retrieval:retrieval@127.0.0.1:5432/retrieval_test
+      # Small vectors keep the fixtures readable; production uses the model's real size.
+      EMBEDDING_DIM: "8"
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v5
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: |
+            retrieval-service/requirements.txt
+            retrieval-service/requirements-dev.txt
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements-dev.txt
+
+      - name: Lint and format check
+        run: |
+          ruff check .
+          ruff format --check .
+
+      # Its own step so a broken migration is reported as one, not as a wall of test errors.
+      - name: Migrations apply, roll back and re-apply
+        run: |
+          alembic upgrade head
+          alembic downgrade base
+          alembic upgrade head
+
+      - name: Run tests
+        run: pytest -q -ra
+
+  # Separate job so a slow or flaky advisory lookup never blocks the test signal above.
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v5
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: retrieval-service/requirements-dev.txt
+
+      - name: Install pip-audit
+        run: python -m pip install -r requirements-dev.txt
+
+      # Fails the job on any known vulnerability in the pinned production dependencies.
+      # requirements.txt pins every transitive package, so no resolution step is needed.
+      # If an advisory has no fix yet, acknowledge it explicitly with --ignore-vuln <ID>.
+      - name: Audit production dependencies
+        run: pip-audit -r requirements.txt --no-deps --disable-pip
+
+  image:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: retrieval
+          POSTGRES_PASSWORD: retrieval
+          POSTGRES_DB: retrieval
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U retrieval -d retrieval"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=12
+
+    env:
+      # The production default, so the image is smoke-tested at its real vector size.
+      EMBEDDING_DIM: "3072"
+
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v5
+
+      - name: Set up Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build the image
+        uses: docker/build-push-action@v6
+        with:
+          context: retrieval-service
+          load: true
+          tags: reknit-retrieval:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Start the container
+        run: |
+          KEY="$(openssl rand -hex 24)"
+          echo "::add-mask::$KEY"
+          echo "SERVICE_API_KEY=$KEY" >> "$GITHUB_ENV"
+          # Host networking lets the container reach the Postgres service on localhost:5432
+          # and lets the smoke script below reach the container on localhost:8000.
+          docker run -d --name retrieval --network host \
+            -e DATABASE_URL=postgresql://retrieval:retrieval@127.0.0.1:5432/retrieval \
+            -e SERVICE_API_KEY="$KEY" \
+            -e EMBEDDING_DIM="$EMBEDDING_DIM" \
+            reknit-retrieval:ci
+          # The entrypoint applies migrations before it listens.
+          for _ in $(seq 1 60); do
+            if curl -fsS http://localhost:8000/ready; then break; fi
+            sleep 2
+          done
+          curl -fsS http://localhost:8000/ready
+
+      - name: Container reports healthy and runs as non-root
+        run: |
+          # Docker's own HEALTHCHECK (from the Dockerfile) has to turn "healthy".
+          for _ in $(seq 1 30); do
+            status="$(docker inspect --format '{{.State.Health.Status}}' retrieval)"
+            if [ "$status" = "healthy" ]; then break; fi
+            sleep 3
+          done
+          echo "container health: $status"
+          test "$status" = "healthy"
+          test "$(docker exec retrieval id -u)" = "10001"
+          # .dockerignore must keep secrets and tests out of the image.
+          docker exec retrieval test ! -e /app/.env
+          docker exec retrieval test ! -d /app/tests
+
+      - name: Smoke test - end to end against the running container
+        run: python3 scripts/smoke.py
+
+      - name: Demo script runs inside the image
+        run: docker exec retrieval python scripts/seed.py
+
+      - name: Show service logs
+        if: always()
+        run: docker logs retrieval || true
+
+      - name: Sign in to GitHub Container Registry
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Work out image tags
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/reknit-retrieval
+          tags: |
+            type=raw,value=latest
+            type=sha,format=short
+
+      - name: Push
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: docker/build-push-action@v6
+        with:
+          context: retrieval-service
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha

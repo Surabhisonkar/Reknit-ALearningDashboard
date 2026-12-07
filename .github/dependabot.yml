@@ -1,0 +1,38 @@
+# Weekly update PRs for the retrieval service and the workflows. Every PR runs the full
+# retrieval-service CI, so a dependency bump that breaks something is caught before merge.
+# (The backend's Maven and the frontend's npm dependencies are not covered here; add those
+# ecosystems if you want the same for them.)
+version: 2
+updates:
+  # requirements.txt pins every package, including transitive ones, so updates arrive as
+  # explicit version bumps instead of silently drifting.
+  - package-ecosystem: pip
+    directory: /retrieval-service
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      python-minor-and-patch:
+        update-types: [minor, patch]
+
+  # The Dockerfile's base image.
+  - package-ecosystem: docker
+    directory: /retrieval-service
+    schedule:
+      interval: weekly
+
+  # The pgvector image in docker-compose.yml. The same image is referenced by the CI service
+  # containers in .github/workflows/retrieval-service.yml; keep those in step by hand.
+  - package-ecosystem: docker-compose
+    directory: /retrieval-service
+    schedule:
+      interval: weekly
+
+  # Action versions in all workflows (setup-python, checkout, docker/*, ...).
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
