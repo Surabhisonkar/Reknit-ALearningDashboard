@@ -33,9 +33,7 @@ These are taken from the app running locally against sample concepts.
 
 Give it a topic, with or without your own notes. Reknit can write a structured explanation first, with the idea itself, an analogy and a worked example. Then it turns that into a visual. The visual comes back as a draft, and nothing is stored until you save it.
 
-| Explain | Visualize |
-| --- | --- |
-| ![Capture page showing a topic and an AI explanation split into concept, analogy and example sections](screenshots/capture-explain.png) | ![Draft diagram of the cache-aside pattern with Discard, Regenerate and Save to library buttons](screenshots/capture-draft.png) |
+![Draft diagram of the cache-aside pattern with Discard, Regenerate and Save to library buttons](screenshots/capture-draft.png) 
 
 ### Library and concept view
 
